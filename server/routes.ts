@@ -851,6 +851,216 @@ export async function registerRoutes(
     }
   });
 
+  // Get Patient Links API
+  const getPatientLinksSchema = z.object({
+    environment: z.enum(["integration", "production"]),
+    jwt: z.string().min(1),
+    patientId: z.string().min(1),
+    patientAaid: z.string().min(1),
+  });
+
+  app.post("/api/patient-links", async (req, res) => {
+    try {
+      const parseResult = getPatientLinksSchema.safeParse(req.body);
+      
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid request",
+          details: parseResult.error.errors 
+        });
+      }
+
+      const { environment, jwt, patientId, patientAaid } = parseResult.data;
+
+      const baseUrl = API_BASE_URLS[environment];
+      const encodedPatientId = encodeURIComponent(`${patientId}^^^&${patientAaid}&ISO`);
+      const patientLinksUrl = `${baseUrl}org/${CW_ORG_OID}/PatientLink/${encodedPatientId}`;
+
+      const requestHeaders = {
+        "Authorization": `Bearer ${jwt}`,
+        "Accept": "application/json",
+      };
+
+      logRequest("Get Patient Links", "GET", patientLinksUrl, requestHeaders, { patientId: "[REDACTED]", patientAaid });
+
+      const httpsAgent = getHttpsAgent();
+      const startTime = Date.now();
+      
+      const fetchPatientLinks = (): Promise<{ status: number; statusText: string; data: string; headers: any }> => {
+        return new Promise((resolve, reject) => {
+          const urlObj = new URL(patientLinksUrl);
+          
+          const reqOptions: https.RequestOptions = {
+            hostname: urlObj.hostname,
+            port: urlObj.port || 443,
+            path: urlObj.pathname + urlObj.search,
+            method: "GET",
+            headers: requestHeaders,
+            agent: httpsAgent,
+            timeout: 55000,
+          };
+
+          const req = https.request(reqOptions, (response) => {
+            const chunks: Buffer[] = [];
+            response.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+            response.on("end", () => {
+              const buffer = Buffer.concat(chunks);
+              resolve({
+                status: response.statusCode || 500,
+                statusText: response.statusMessage || "Error",
+                data: buffer.toString("utf-8"),
+                headers: response.headers,
+              });
+            });
+          });
+
+          req.on("error", reject);
+          req.on("timeout", () => {
+            req.destroy();
+            reject(new Error("Request timeout"));
+          });
+
+          req.end();
+        });
+      };
+
+      const response = await fetchPatientLinks();
+      const responseTime = Date.now() - startTime;
+
+      let responseData;
+      try {
+        responseData = JSON.parse(response.data);
+      } catch {
+        responseData = { rawResponse: response.data };
+      }
+
+      logResponse("Get Patient Links", response.status, response.statusText, response.headers, responseData, responseTime);
+
+      if (response.status >= 200 && response.status < 300) {
+        return res.json({
+          success: true,
+          patientLinks: responseData,
+        });
+      } else {
+        return res.status(response.status).json({
+          error: `CommonWell API Error: ${response.status} ${response.statusText}`,
+          details: responseData,
+        });
+      }
+    } catch (error: any) {
+      console.error("Get patient links error:", error);
+      return res.status(500).json({
+        error: "Failed to get patient links",
+        message: error.message,
+      });
+    }
+  });
+
+  // Delete Patient API
+  const deletePatientSchema = z.object({
+    environment: z.enum(["integration", "production"]),
+    jwt: z.string().min(1),
+    patientId: z.string().min(1),
+    patientAaid: z.string().min(1),
+  });
+
+  app.post("/api/delete-patient", async (req, res) => {
+    try {
+      const parseResult = deletePatientSchema.safeParse(req.body);
+      
+      if (!parseResult.success) {
+        return res.status(400).json({ 
+          error: "Invalid request",
+          details: parseResult.error.errors 
+        });
+      }
+
+      const { environment, jwt, patientId, patientAaid } = parseResult.data;
+
+      const baseUrl = API_BASE_URLS[environment];
+      const encodedPatientId = encodeURIComponent(`${patientId}^^^&${patientAaid}&ISO`);
+      const deleteUrl = `${baseUrl}org/${CW_ORG_OID}/Patient/${encodedPatientId}`;
+
+      const requestHeaders = {
+        "Authorization": `Bearer ${jwt}`,
+        "Accept": "application/json",
+      };
+
+      logRequest("Delete Patient", "DELETE", deleteUrl, requestHeaders, { patientId: "[REDACTED]", patientAaid });
+
+      const httpsAgent = getHttpsAgent();
+      const startTime = Date.now();
+      
+      const deletePatient = (): Promise<{ status: number; statusText: string; data: string; headers: any }> => {
+        return new Promise((resolve, reject) => {
+          const urlObj = new URL(deleteUrl);
+          
+          const reqOptions: https.RequestOptions = {
+            hostname: urlObj.hostname,
+            port: urlObj.port || 443,
+            path: urlObj.pathname,
+            method: "DELETE",
+            headers: requestHeaders,
+            agent: httpsAgent,
+            timeout: 55000,
+          };
+
+          const req = https.request(reqOptions, (response) => {
+            const chunks: Buffer[] = [];
+            response.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+            response.on("end", () => {
+              const buffer = Buffer.concat(chunks);
+              resolve({
+                status: response.statusCode || 500,
+                statusText: response.statusMessage || "Error",
+                data: buffer.toString("utf-8"),
+                headers: response.headers,
+              });
+            });
+          });
+
+          req.on("error", reject);
+          req.on("timeout", () => {
+            req.destroy();
+            reject(new Error("Request timeout"));
+          });
+
+          req.end();
+        });
+      };
+
+      const response = await deletePatient();
+      const responseTime = Date.now() - startTime;
+
+      let responseData;
+      try {
+        responseData = response.data ? JSON.parse(response.data) : null;
+      } catch {
+        responseData = response.data ? { rawResponse: response.data } : null;
+      }
+
+      logResponse("Delete Patient", response.status, response.statusText, response.headers, responseData, responseTime);
+
+      if (response.status >= 200 && response.status < 300) {
+        return res.json({
+          success: true,
+          message: "Patient deleted successfully",
+        });
+      } else {
+        return res.status(response.status).json({
+          error: `CommonWell API Error: ${response.status} ${response.statusText}`,
+          details: responseData,
+        });
+      }
+    } catch (error: any) {
+      console.error("Delete patient error:", error);
+      return res.status(500).json({
+        error: "Failed to delete patient",
+        message: error.message,
+      });
+    }
+  });
+
   app.get("/api/query-history", async (req, res) => {
     try {
       const history = await storage.getQueryHistory();

@@ -6,26 +6,56 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { UserPlus, Loader2, CheckCircle2, AlertTriangle, ChevronDown, FileJson } from "lucide-react";
+import { UserPlus, Loader2, CheckCircle2, AlertTriangle, ChevronDown, FileJson, Link2 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import type { Environment, CreatePatientRequest, CreatePatientResponse, ClearIdTokenClaims } from "@shared/schema";
+
+interface PatientLinksResponse {
+  success: boolean;
+  patientLinks?: any;
+  error?: string;
+  details?: any;
+}
 
 interface PatientCreateSectionProps {
   environment: Environment;
   clearIdToken: string;
+  jwt: string;
   clearClaims: ClearIdTokenClaims | null;
   defaultAaid?: string;
+  onPatientCreated?: (patientId: string, aaid: string) => void;
 }
 
 export function PatientCreateSection({
   environment,
   clearIdToken,
+  jwt,
   clearClaims,
   defaultAaid = "",
+  onPatientCreated,
 }: PatientCreateSectionProps) {
   const [cvsPatientId, setCvsPatientId] = useState("");
   const [cvsAaid, setCvsAaid] = useState(defaultAaid);
   const [result, setResult] = useState<CreatePatientResponse | null>(null);
+  const [patientLinksResult, setPatientLinksResult] = useState<PatientLinksResponse | null>(null);
+
+  const getPatientLinksMutation = useMutation({
+    mutationFn: async (params: { patientId: string; patientAaid: string }): Promise<PatientLinksResponse> => {
+      const response = await apiRequest("POST", "/api/patient-links", {
+        environment,
+        jwt,
+        patientId: params.patientId,
+        patientAaid: params.patientAaid,
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setPatientLinksResult(data);
+    },
+    onError: (error: Error) => {
+      setPatientLinksResult({ success: false, error: error.message });
+    },
+  });
 
   const createPatientMutation = useMutation({
     mutationFn: async (request: CreatePatientRequest): Promise<CreatePatientResponse> => {
@@ -34,6 +64,10 @@ export function PatientCreateSection({
     },
     onSuccess: (data) => {
       setResult(data);
+      if (data.success && cvsPatientId && cvsAaid) {
+        onPatientCreated?.(cvsPatientId, cvsAaid);
+        getPatientLinksMutation.mutate({ patientId: cvsPatientId, patientAaid: cvsAaid });
+      }
     },
     onError: (error: Error) => {
       setResult({ success: false, error: error.message });
@@ -45,6 +79,7 @@ export function PatientCreateSection({
       setResult({ success: false, error: "Please fill in all required fields" });
       return;
     }
+    setPatientLinksResult(null);
     createPatientMutation.mutate({
       environment,
       clearIdToken,
@@ -53,7 +88,14 @@ export function PatientCreateSection({
     });
   };
 
-  const canCreate = clearIdToken && cvsPatientId && cvsAaid && clearClaims;
+  const handleRefreshPatientLinks = () => {
+    if (cvsPatientId && cvsAaid && jwt) {
+      getPatientLinksMutation.mutate({ patientId: cvsPatientId, patientAaid: cvsAaid });
+    }
+  };
+
+  const canCreate = clearIdToken?.trim() && cvsPatientId?.trim() && cvsAaid?.trim() && clearClaims;
+  const canGetLinks = jwt?.trim() && cvsPatientId?.trim() && cvsAaid?.trim();
 
   return (
     <Card className="border-card-border">
@@ -197,6 +239,79 @@ export function PatientCreateSection({
               </div>
             </AlertDescription>
           </Alert>
+        )}
+
+        {/* Patient Links Section */}
+        {result?.success && (
+          <div className="border-t pt-4 mt-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Link2 className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium">Patient Links</span>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRefreshPatientLinks}
+                disabled={getPatientLinksMutation.isPending || !canGetLinks}
+                data-testid="button-refresh-patient-links"
+              >
+                {getPatientLinksMutation.isPending ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  "Refresh Links"
+                )}
+              </Button>
+            </div>
+
+            {getPatientLinksMutation.isPending && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Fetching patient links...
+              </div>
+            )}
+
+            {patientLinksResult && (
+              <Alert variant={patientLinksResult.success ? "default" : "destructive"} className={patientLinksResult.success ? "border-primary/30 bg-primary/5" : ""}>
+                {patientLinksResult.success ? (
+                  <CheckCircle2 className="h-4 w-4 text-primary" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4" />
+                )}
+                <AlertDescription>
+                  <div className="space-y-2">
+                    <div className={`font-medium ${patientLinksResult.success ? "text-primary" : ""}`}>
+                      {patientLinksResult.success ? "Patient Links Retrieved" : patientLinksResult.error || "Failed to get patient links"}
+                    </div>
+                    
+                    {patientLinksResult.patientLinks && (
+                      <Collapsible defaultOpen>
+                        <CollapsibleTrigger className="flex items-center gap-1 text-xs text-primary hover:underline">
+                          <ChevronDown className="h-3 w-3" />
+                          <FileJson className="h-3 w-3" />
+                          View Patient Links Response
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <pre className="mt-2 p-2 bg-muted rounded text-xs overflow-auto max-h-64">
+                            {JSON.stringify(patientLinksResult.patientLinks, null, 2)}
+                          </pre>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    )}
+
+                    {patientLinksResult.details && !patientLinksResult.success && (
+                      <div className="text-xs text-muted-foreground">
+                        {typeof patientLinksResult.details === "object" 
+                          ? JSON.stringify(patientLinksResult.details, null, 2).slice(0, 300) + "..."
+                          : patientLinksResult.details
+                        }
+                      </div>
+                    )}
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
         )}
       </CardContent>
     </Card>

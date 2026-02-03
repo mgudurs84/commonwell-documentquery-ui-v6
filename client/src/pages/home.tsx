@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { AuthenticationSection } from "@/components/query-builder/authentication-section";
 import { PatientIdentifierSection } from "@/components/query-builder/patient-identifier-section";
 import { PatientCreateSection } from "@/components/query-builder/patient-create-section";
+import { PatientManagementSection } from "@/components/query-builder/patient-management-section";
 import { StatusFilterSection } from "@/components/query-builder/status-filter-section";
 import { DateFilterSection } from "@/components/query-builder/date-filter-section";
 import { DocumentTypeSection } from "@/components/query-builder/document-type-section";
@@ -197,7 +198,19 @@ export default function Home() {
                 <PatientCreateSection
                   environment={params.environment}
                   clearIdToken={params.clearIdToken || ""}
+                  jwt={params.jwtToken || ""}
                   clearClaims={clearClaims}
+                  defaultAaid={params.aaid}
+                  onPatientCreated={(patientId, aaid) => {
+                    updateParam("patientId", patientId);
+                    updateParam("aaid", aaid);
+                  }}
+                />
+
+                <PatientManagementSection
+                  environment={params.environment}
+                  jwt={params.jwtToken || ""}
+                  defaultPatientId={params.patientId}
                   defaultAaid={params.aaid}
                 />
 
