@@ -1,8 +1,8 @@
-# CommonWell Document Query Tool
+# CVS IAS Health Record Interoperability Tool
 
 ## Overview
 
-This is an internal testing and development tool for querying the CommonWell Health Alliance FHIR R4 DocumentReference API. Built for the CVS IAS Platform E2E testing, it provides a user-friendly interface to construct and execute FHIR queries, view responses, and maintain query history.
+This is a CVS IAS Platform tool for health record interoperability via the CommonWell Health Alliance FHIR R4 DocumentReference API. It provides a user-friendly interface to construct and execute FHIR queries, view responses, manage patient records, and maintain query history for the IAS interoperability use case.
 
 The application follows a full-stack TypeScript architecture with a React frontend and Express backend, using PostgreSQL for data persistence.
 

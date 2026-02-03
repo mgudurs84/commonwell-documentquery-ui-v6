@@ -148,8 +148,8 @@ export default function Home() {
               </svg>
             </div>
             <div>
-              <h1 className="text-lg font-semibold text-foreground">CommonWell Document Query</h1>
-              <p className="text-xs text-muted-foreground">CVS IAS Platform - E2E Testing</p>
+              <h1 className="text-lg font-semibold text-foreground">Health Record Interoperability</h1>
+              <p className="text-xs text-muted-foreground">CVS IAS Platform - CommonWell Integration</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
